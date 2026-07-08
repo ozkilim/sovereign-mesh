@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sovereign Mesh — run frontier open models on idle Macs</title>
+<meta name="description" content="Interactive simulator: wire idle office Macs into one machine big enough to run frontier open-weight models. Pick nodes, network, and model; watch tokens/sec.">
+<meta property="og:title" content="Sovereign Mesh">
+<meta property="og:description" content="Simulate running frontier open-weight AI models across a mesh of idle office Macs.">
+<meta name="color-scheme" content="light dark">
+<style>html,body{margin:0}</style>
+</head>
+<body>
+<style>
+  :root{
+    --bg:#0d0f12; --bg2:#12151b; --panel:#161a21; --panel2:#1c2129;
+    --line:#262c36; --line2:#333b47;
+    --ink:#e7ebf1; --mut:#9aa4b2; --dim:#6b7484;
+    --alu:#c8ccd2; --alu-d:#8b93a0;
+    --sig:#35e0c9; --sig-d:#1fae9c; --sig-glow:rgba(53,224,201,.15);
+    --amber:#f5a623; --red:#ff5c6c; --green:#54d98c;
+    --mono:ui-monospace,"SF Mono","SFMono-Regular",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Segoe UI,system-ui,sans-serif;
+    --r:14px; --r2:10px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#eef0f4; --bg2:#e6e9ef; --panel:#ffffff; --panel2:#f4f6fa;
+      --line:#dce0e8; --line2:#c9cfda;
+      --ink:#151922; --mut:#5a6474; --dim:#8b93a2;
+      --alu:#4a5262; --alu-d:#6b7484;
+      --sig:#0f9e8d; --sig-d:#0b7d70; --sig-glow:rgba(15,158,141,.12);
+      --amber:#b9760a; --red:#d63a4a; --green:#1f9e5c;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0d0f12; --bg2:#12151b; --panel:#161a21; --panel2:#1c2129;
+    --line:#262c36; --line2:#333b47; --ink:#e7ebf1; --mut:#9aa4b2; --dim:#6b7484;
+    --alu:#c8ccd2; --alu-d:#8b93a0; --sig:#35e0c9; --sig-d:#1fae9c; --sig-glow:rgba(53,224,201,.15);
+    --amber:#f5a623; --red:#ff5c6c; --green:#54d98c;
+  }
+  :root[data-theme="light"]{
+    --bg:#eef0f4; --bg2:#e6e9ef; --panel:#ffffff; --panel2:#f4f6fa;
+    --line:#dce0e8; --line2:#c9cfda; --ink:#151922; --mut:#5a6474; --dim:#8b93a2;
+    --alu:#4a5262; --alu-d:#6b7484; --sig:#0f9e8d; --sig-d:#0b7d70; --sig-glow:rgba(15,158,141,.12);
+    --amber:#b9760a; --red:#d63a4a; --green:#1f9e5c;
+  }
+
+  *{box-sizing:border-box}
+  body{margin:0}
+  .app{
+    background:var(--bg);
+    color:var(--ink); font-family:var(--sans);
+    min-height:100vh; padding:clamp(14px,2.4vw,30px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1280px;margin:0 auto}
+
+  /* ---------- header ---------- */
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:20px}
+  .brand{display:flex;flex-direction:column;gap:6px}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--sig-d);font-weight:600}
+  h1{font-family:var(--sans);font-weight:800;letter-spacing:-.03em;font-size:clamp(28px,5vw,46px);margin:0;line-height:.98;text-wrap:balance}
+  h1 .glow{color:var(--sig)}
+  .sub{color:var(--mut);font-size:14px;max-width:46ch;line-height:1.5}
+  .themebtn{font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--mut);background:var(--panel);
+    border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;transition:.15s}
+  .themebtn:hover{border-color:var(--line2);color:var(--ink)}
+
+  /* ---------- presets ---------- */
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+  .preset{font-family:var(--mono);font-size:12px;color:var(--mut);background:var(--panel);border:1px solid var(--line);
+    border-radius:999px;padding:9px 15px;cursor:pointer;transition:.15s;white-space:nowrap}
+  .preset:hover{border-color:var(--sig-d);color:var(--ink);transform:translateY(-1px)}
+  .preset .p-em{color:var(--sig)}
+
+  /* ---------- grid ---------- */
+  .cols{display:grid;grid-template-columns:1fr;gap:16px}
+  @media(min-width:960px){.cols{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .card-t{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);font-weight:600}
+
+  /* ---------- config bar ---------- */
+  .config{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  select,.slider{width:100%}
+  select{font-family:var(--mono);font-size:13px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);
+    border-radius:var(--r2);padding:10px 28px 10px 11px;cursor:pointer;appearance:none;
+    text-overflow:ellipsis;white-space:nowrap;overflow:hidden;
+    background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
+    background-position:calc(100% - 16px) 55%,calc(100% - 11px) 55%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+  select:focus,.slider:focus-visible{outline:2px solid var(--sig-d);outline-offset:1px}
+  .slider{-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;background:var(--line2);outline:none;margin:8px 0}
+  .slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--sig);cursor:pointer;border:3px solid var(--panel);box-shadow:0 0 0 1px var(--sig-d)}
+  .slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--sig);cursor:pointer;border:3px solid var(--panel)}
+  .fieldval{font-family:var(--mono);font-size:12px;color:var(--sig);font-weight:600}
+
+  /* ---------- mesh canvas ---------- */
+  .canvas{background:var(--bg2);
+    border:1px solid var(--line);border-radius:var(--r);padding:16px;min-height:220px}
+  .pipeline{display:flex;align-items:stretch;flex-wrap:wrap;gap:10px}
+  .node{position:relative;background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line2);
+    border-radius:var(--r2);padding:12px 12px 11px;min-width:158px;flex:1 1 158px;max-width:230px}
+  .node::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;border-radius:var(--r2) var(--r2) 0 0;
+    background:linear-gradient(90deg,var(--alu-d),var(--alu))}
+  .node.beast::before{background:linear-gradient(90deg,var(--sig-d),var(--sig))}
+  .node-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+  .node-chip{font-family:var(--sans);font-weight:700;font-size:13.5px;letter-spacing:-.01em;line-height:1.15}
+  .node-x{font-family:var(--mono);font-size:14px;line-height:1;color:var(--dim);background:none;border:none;cursor:pointer;padding:2px 4px;border-radius:6px;transition:.12s;flex-shrink:0}
+  .node-x:hover{color:var(--red);background:var(--panel)}
+  .node-specs{display:flex;gap:12px;margin:9px 0 8px;font-family:var(--mono)}
+  .spec{display:flex;flex-direction:column;gap:1px}
+  .spec b{font-size:14px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  .spec span{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  .bwbar{height:5px;border-radius:999px;background:var(--line2);overflow:hidden;margin-bottom:9px}
+  .bwbar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--sig-d),var(--sig))}
+  .node select{font-size:11px;padding:6px 8px;background:var(--panel)}
+  .link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:26px;color:var(--dim);align-self:center;padding:0 2px}
+  .link .wire{width:22px;height:2px;background:var(--line2);border-radius:2px}
+  .link small{font-family:var(--mono);font-size:8px;letter-spacing:.06em;color:var(--dim);white-space:nowrap;writing-mode:vertical-rl;transform:rotate(180deg)}
+  @media(min-width:620px){.link small{writing-mode:horizontal-tb;transform:none;position:absolute}}
+
+  .palette{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line2)}
+  .palette-l{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);width:100%;margin-bottom:2px}
+  .addbtn{font-family:var(--mono);font-size:11px;color:var(--mut);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;transition:.14s}
+  .addbtn:hover{border-color:var(--sig-d);color:var(--ink);background:var(--panel)}
+  .addbtn b{color:var(--sig)}
+
+  /* ---------- terminal ---------- */
+  .term{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-bottom:16px}
+  .term-bar{display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .term-title{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:.08em;margin-left:6px}
+  .tps-live{margin-left:auto;display:flex;align-items:baseline;gap:6px}
+  .tps-live b{font-family:var(--mono);font-size:15px;color:var(--sig);font-weight:700;font-variant-numeric:tabular-nums}
+  .tps-live span{font-family:var(--mono);font-size:9px;color:var(--dim);letter-spacing:.1em}
+  .term-body{padding:14px 16px;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--mut);
+    height:170px;overflow:hidden}
+  .term-body .u{color:var(--sig-d)}
+  .term-body .a{color:var(--ink)}
+  .caret{display:inline-block;width:7px;height:14px;background:var(--sig);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .term-warn{padding:14px 16px;font-family:var(--mono);font-size:12.5px;line-height:1.6;color:var(--red)}
+
+  /* ---------- metrics ---------- */
+  .hero-metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+  .hm{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r2);padding:14px 15px}
+  .hm .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+  .hm .v{font-family:var(--mono);font-size:clamp(26px,4.4vw,34px);font-weight:700;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
+  .hm .v small{font-size:14px;color:var(--mut);font-weight:500}
+  .hm .cap{font-family:var(--sans);font-size:11px;color:var(--mut);margin-top:6px;line-height:1.35}
+  .hm.sig .v{color:var(--sig)}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
+  .st{background:var(--panel);padding:11px 13px;display:flex;flex-direction:column;gap:3px}
+  .st .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  .st .v{font-family:var(--mono);font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+
+  .pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;font-weight:600;
+    padding:5px 11px;border-radius:999px;letter-spacing:.04em}
+  .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+  .pill.ok{color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}
+  .pill.warn{color:var(--amber);background:color-mix(in srgb,var(--amber) 15%,transparent)}
+  .pill.bad{color:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent)}
+
+  .bottleneck{margin-top:12px;padding:12px 14px;border-radius:var(--r2);border:1px solid var(--line);background:var(--panel2);
+    display:flex;gap:11px;align-items:flex-start}
+  .bottleneck .ic{font-family:var(--mono);font-size:15px;line-height:1.2}
+  .bottleneck .bt{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:3px}
+  .bottleneck .bd{font-family:var(--sans);font-size:12.5px;color:var(--mut);line-height:1.45}
+  .bottleneck b{color:var(--ink)}
+
+  .foot{margin-top:22px;font-family:var(--mono);font-size:11px;color:var(--dim);line-height:1.7;border-top:1px solid var(--line);padding-top:16px}
+  .foot b{color:var(--mut)}
+  .foot a{color:var(--sig-d)}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="app">
+<div class="wrap">
+
+  <div class="head">
+    <div class="brand">
+      <div class="eyebrow">Distributed inference &middot; self-hosted</div>
+      <h1>Sovereign&nbsp;<span class="glow">Mesh</span></h1>
+      <p class="sub">Wire idle office Macs into one machine big enough to run frontier open-weight models. Pick nodes, pick a network, pick a model &mdash; watch what actually comes out the other end.</p>
+    </div>
+    <button class="themebtn" id="themebtn">Theme</button>
+  </div>
+
+  <div class="presets" id="presets"></div>
+
+  <div class="config" id="config"></div>
+
+  <div class="cols">
+    <!-- LEFT: canvas -->
+    <div class="card">
+      <div class="card-h">
+        <div class="card-t">The Mesh</div>
+        <div class="card-t" id="meshsummary" style="color:var(--sig-d)"></div>
+      </div>
+      <div class="canvas">
+        <div class="pipeline" id="pipeline"></div>
+        <div class="palette" id="palette"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: readout -->
+    <div>
+      <div class="term">
+        <div class="term-bar">
+          <span class="dot" style="background:#ff5f57"></span>
+          <span class="dot" style="background:#febc2e"></span>
+          <span class="dot" style="background:#28c840"></span>
+          <span class="term-title">mesh://stream &middot; 1 user</span>
+          <span class="tps-live"><b id="livetps">0</b><span>TOK/S</span></span>
+        </div>
+        <div class="term-body" id="term"></div>
+      </div>
+
+      <div class="hero-metrics" id="hero"></div>
+      <div class="card" style="padding:0;border:none">
+        <div class="stats" id="stats"></div>
+        <div class="bottleneck" id="bottleneck"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================ DATA ============================ */
+// Apple Silicon nodes. bw = unified-memory bandwidth (GB/s) — the number that
+// actually decides token speed. ram GB, price USD, pw = watts under load.
+const MACS = {
+  mba_m2:   {name:"MacBook Air M2",  short:"MBA M2",    ram:24,  bw:100, price:1499, pw:20,  beast:false},
+  mba_m4:   {name:"MacBook Air M4",  short:"MBA M4",    ram:32,  bw:120, price:1699, pw:25,  beast:false},
+  mini_m4:  {name:"Mac mini M4",     short:"mini M4",   ram:32,  bw:120, price:999,  pw:45,  beast:false},
+  mini_m4p: {name:"Mac mini M4 Pro", short:"mini M4Pro",ram:64,  bw:273, price:1999, pw:90,  beast:false},
+  mbp_m4max:{name:"MacBook Pro M4 Max",short:"MBP M4Max",ram:128,bw:546, price:4699, pw:110, beast:false},
+  studio_m4max:{name:"Mac Studio M4 Max",short:"Studio M4Max",ram:128,bw:546,price:3499,pw:120,beast:false},
+  studio_m2u:{name:"Mac Studio M2 Ultra",short:"Studio M2U",ram:192,bw:800,price:5599,pw:180,beast:true},
+  studio_m3u:{name:"Mac Studio M3 Ultra",short:"Studio M3U",ram:512,bw:819,price:9499,pw:200,beast:true},
+};
+
+// Open-weight models. total/active in billions of params. layers, hidden dim,
+// kvdim = effective per-layer K+V width (GQA/MLA already folded in).
+const MODELS = {
+  gptoss20:  {name:"gpt-oss-20B (MoE)",       total:21,  active:3.6, layers:24, hidden:2880, kvdim:256, tag:"tiny · fast"},
+  llama8:    {name:"Llama 3.1 8B (dense)",    total:8,   active:8,   layers:32, hidden:4096, kvdim:1024,tag:"dense"},
+  gptoss120: {name:"gpt-oss-120B (MoE)",      total:117, active:5.1, layers:36, hidden:2880, kvdim:512, tag:"efficient MoE"},
+  mixtral:   {name:"Mixtral 8x22B (MoE)",     total:141, active:39,  layers:56, hidden:6144, kvdim:1024,tag:"MoE"},
+  qwen235:   {name:"Qwen3-235B-A22B (MoE)",   total:235, active:22,  layers:94, hidden:4096, kvdim:512, tag:"frontier MoE"},
+  glm46:     {name:"GLM-4.6 357B-A32B (MoE)", total:357, active:32,  layers:92, hidden:5120, kvdim:640, tag:"frontier MoE"},
+  llama405:  {name:"Llama 3.1 405B (dense)",  total:405, active:405, layers:126,hidden:16384,kvdim:1024,tag:"dense · brutal"},
+  qwencoder: {name:"Qwen3-Coder-480B-A35B",   total:480, active:35,  layers:62, hidden:6144, kvdim:1024,tag:"frontier MoE"},
+  deepseek:  {name:"DeepSeek-V3 671B-A37B",   total:671, active:37,  layers:61, hidden:7168, kvdim:576, tag:"frontier MoE"},
+  kimi:      {name:"Kimi K2 1T-A32B (MoE)",   total:1000,active:32,  layers:61, hidden:7168, kvdim:576, tag:"trillion-param"},
+  glm52:     {name:"GLM-5.2 1T-A50B (hypothetical)",total:1000,active:50,layers:100,hidden:8192,kvdim:768,tag:"hypothetical"},
+};
+
+const QUANTS = {
+  q2:  {name:"Q2  (~2.5-bit, tiny)", bpp:0.34},
+  q4:  {name:"Q4_K_M (~4.5-bit, recommended)", bpp:0.56},
+  q6:  {name:"Q6  (~6.5-bit)",       bpp:0.82},
+  q8:  {name:"Q8  (8-bit)",          bpp:1.0},
+  fp16:{name:"FP16 (16-bit, full)",  bpp:2.0},
+};
+
+// Network fabric between nodes. bw GB/s, lat ms per hop, eff = real-world
+// efficiency factor (jitter / straggler / sync overhead).
+const NETS = {
+  tb:     {name:"Thunderbolt bridge (direct)", bw:2.5,   lat:0.08, eff:0.95, short:"TB4"},
+  eth10:  {name:"10 GbE switch",               bw:1.25,  lat:0.15, eff:0.90, short:"10GbE"},
+  eth1:   {name:"1 GbE office LAN",            bw:0.125, lat:0.4,  eff:0.75, short:"1GbE"},
+  wifi6:  {name:"Wi-Fi 6 (shared)",            bw:0.10,  lat:3.0,  eff:0.45, short:"WiFi6"},
+  wifi5:  {name:"Wi-Fi 5 (shared)",            bw:0.045, lat:7.0,  eff:0.28, short:"WiFi5"},
+};
+
+const PRESETS = {
+  twin:   {label:"Twin Studios <span class='p-em'>most efficient</span>", model:"deepseek", quant:"q4", net:"tb",    ctx:32,  target:15, nodes:["studio_m3u","studio_m3u"]},
+  minis:  {label:"Mac-mini rack <span class='p-em'>sweet spot</span>",    model:"qwen235",  quant:"q4", net:"eth10", ctx:16,  target:12, nodes:["mini_m4p","mini_m4p","mini_m4p","mini_m4p","mini_m4p","mini_m4p"]},
+  office: {label:"Office of Airs <span class='p-em'>over Wi-Fi</span>",    model:"gptoss120",quant:"q4", net:"wifi6", ctx:8,   target:10, nodes:["mba_m4","mba_m4","mba_m4","mba_m4","mba_m4","mba_m4","mba_m4","mba_m4"]},
+  solo:   {label:"Single Studio <span class='p-em'>baseline</span>",      model:"qwen235",  quant:"q4", net:"tb",    ctx:16,  target:15, nodes:["studio_m3u"]},
+  franken:{label:"Frankenmesh <span class='p-em'>mixed bag</span>",        model:"glm46",    quant:"q4", net:"eth1",  ctx:8,   target:10, nodes:["studio_m2u","mbp_m4max","mini_m4p","mini_m4","mba_m2"]},
+  giant:  {label:"Trillion club <span class='p-em'>go big</span>",        model:"kimi",     quant:"q4", net:"tb",    ctx:32,  target:15, nodes:["studio_m3u","studio_m3u","studio_m3u","studio_m3u"]},
+};
+
+const CTX_OPTS = [4,8,16,32,64,128];
+
+/* ============================ STATE ============================ */
+let state = null;
+function loadPreset(key){
+  const p = PRESETS[key];
+  state = {model:p.model, quant:p.quant, net:p.net, ctx:p.ctx, target:p.target, nodes:p.nodes.slice()};
+  renderAll();
+}
+
+/* ============================ PHYSICS ============================ */
+const GB = 1e9;
+const MEM_EFF = 0.75;   // fraction of theoretical bandwidth reached in practice
+const OS_RESERVE = 0.85;// usable unified memory after OS/framework
+
+function compute(){
+  const m = MODELS[state.model];
+  const bpp = QUANTS[state.quant].bpp;
+  const net = NETS[state.net];
+  const ctx = state.ctx * 1000;
+  const nodes = state.nodes.map(id => MACS[id]);
+  const N = nodes.length;
+
+  const sumBw = nodes.reduce((a,n)=>a+n.bw,0);        // GB/s aggregate
+  const meanBw = N ? sumBw/N : 0;
+  const totalRam = nodes.reduce((a,n)=>a+n.ram,0);    // GB
+  const price = nodes.reduce((a,n)=>a+n.price,0);
+  const power = nodes.reduce((a,n)=>a+n.pw,0);
+
+  const modelBytes  = m.total  * GB * bpp;
+  const activeBytes = m.active * GB * bpp;
+  const kvPerUser   = 2 * m.layers * m.kvdim * 2 * ctx;   // K+V · layers · dim · fp16 · ctx tokens
+  const activBytes  = m.hidden * 2;                       // activation moved per hop (fp16)
+
+  const usable = totalRam * GB * OS_RESERVE;
+  const fits = N>0 && usable >= modelBytes + kvPerUser;
+  const memForKv = usable - modelBytes;
+  const maxUsersMem = Math.max(0, Math.floor(memForKv / kvPerUser));
+
+  // per-token compute time on the bottleneck (balanced pipeline)
+  const tCompute = activeBytes / (sumBw*GB);             // s
+  const tNetBw   = N>1 ? activBytes/(net.bw*GB) : 0;     // s, serialization per hop
+  const tNetLat  = N>1 ? net.lat/1000 : 0;               // s, propagation per hop
+
+  // aggregate throughput: bottleneck stage service-time; latency hides under pipelining
+  const bottleSvc = Math.max(tCompute, tNetBw);
+  const aggTps = fits ? (MEM_EFF*net.eff)/bottleSvc : 0;
+
+  // single stream: one token walks every stage once + every hop's latency
+  const perTokenSingle = activeBytes/(meanBw*GB) + (N-1)*(tNetBw+tNetLat);
+  const singleTps = fits ? (MEM_EFF*net.eff)/perTokenSingle : 0;
+
+  const usersAtTarget = fits ? Math.min(maxUsersMem, Math.max(1,Math.floor(aggTps/state.target))) : 0;
+
+  // bottleneck classification
+  let bottleneck;
+  if(!fits){
+    bottleneck = {cls:"bad", ic:"&#9940;", t:"Out of memory", d:`This model needs <b>${fmtGB(modelBytes+kvPerUser)}</b> but the mesh only offers <b>${fmtGB(usable)}</b> usable. Add nodes, use bigger-RAM Macs, or quantize harder.`};
+  } else if(m.active===m.total){
+    bottleneck = {cls:"warn", ic:"&#9873;", t:"Dense model &mdash; every param, every token", d:`Dense models read all <b>${m.total}B</b> params per token, so they crawl on a mesh. MoE models (only <b>${m.active}B</b> active) are ~${Math.round(m.total/m.active)}&times; faster here.`};
+  } else if(tNetBw > tCompute){
+    bottleneck = {cls:"warn", ic:"&#8646;", t:"Network bandwidth bound", d:`Moving activations across <b>${net.short}</b> costs more than the compute. A faster fabric (Thunderbolt / 10GbE) unlocks the memory bandwidth you already have.`};
+  } else if(N>1 && (N-1)*tNetLat > perTokenSingle*0.4){
+    bottleneck = {cls:"warn", ic:"&#9719;", t:"Network latency bound (single-stream)", d:`<b>${net.short}</b> latency across ${N-1} hops adds up. Single users feel it; aggregate throughput for many users still scales. Fewer, bigger nodes or a direct link helps.`};
+  } else {
+    bottleneck = {cls:"ok", ic:"&#9670;", t:"Memory-bandwidth bound (ideal)", d:`You're limited by unified-memory bandwidth &mdash; exactly where a Mac mesh wants to be. More/faster nodes &#8776; more aggregate tokens/sec.`};
+  }
+
+  return {m,bpp,net,N,sumBw,meanBw,totalRam,price,power,modelBytes,kvPerUser,
+          fits,usable,maxUsersMem,aggTps,singleTps,usersAtTarget,bottleneck,
+          tCompute,tNetBw,tNetLat};
+}
+
+/* ============================ FORMAT ============================ */
+function fmtGB(bytes){const g=bytes/GB; return g>=1000?(g/1000).toFixed(2)+" TB":g.toFixed(g<10?1:0)+" GB";}
+function fmtNum(n){ if(n>=1000) return (n/1000).toFixed(1)+"k"; if(n>=100) return Math.round(n); return n.toFixed(n<10?1:0);}
+function fmtMoney(n){ return "$"+n.toLocaleString("en-US");}
+
+/* ============================ RENDER ============================ */
+function el(html){const t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstChild;}
+
+function renderPresets(){
+  const box = document.getElementById("presets"); box.innerHTML="";
+  for(const k in PRESETS){
+    const b = el(`<button class="preset">${PRESETS[k].label}</button>`);
+    b.onclick=()=>loadPreset(k);
+    box.appendChild(b);
+  }
+}
+
+function renderConfig(){
+  const c = document.getElementById("config"); c.innerHTML="";
+  // model
+  c.appendChild(field("Model", selectEl(MODELS, state.model, v=>{state.model=v;renderAll();}, o=>`${o.name}`)));
+  // quant
+  c.appendChild(field("Quantization", selectEl(QUANTS, state.quant, v=>{state.quant=v;renderAll();}, o=>o.name)));
+  // network
+  c.appendChild(field("Network fabric", selectEl(NETS, state.net, v=>{state.net=v;renderAll();}, o=>o.name)));
+  // context
+  const ctxSel = el(`<select></select>`);
+  CTX_OPTS.forEach(v=>{const o=el(`<option value="${v}">${v}k tokens</option>`);if(v===state.ctx)o.selected=true;ctxSel.appendChild(o);});
+  ctxSel.onchange=e=>{state.ctx=+e.target.value;renderAll();};
+  c.appendChild(field("Context / user", ctxSel));
+  // target
+  const wrap=document.createElement("div");wrap.className="field";
+  wrap.appendChild(el(`<label>Target speed &middot; <span class="fieldval">${state.target} tok/s/user</span></label>`));
+  const sl=el(`<input type="range" class="slider" min="5" max="40" step="1" value="${state.target}">`);
+  sl.oninput=e=>{state.target=+e.target.value;renderAll();};
+  wrap.appendChild(sl);
+  c.appendChild(wrap);
+}
+function field(label,control){const d=document.createElement("div");d.className="field";d.appendChild(el(`<label>${label}</label>`));d.appendChild(control);return d;}
+function selectEl(obj,cur,cb,fmt){
+  const s=el(`<select></select>`);
+  for(const k in obj){const o=el(`<option value="${k}">${fmt(obj[k])}</option>`);if(k===cur)o.selected=true;s.appendChild(o);}
+  s.onchange=e=>cb(e.target.value);
+  return s;
+}
+
+function renderPipeline(){
+  const p=document.getElementById("pipeline"); p.innerHTML="";
+  const net=NETS[state.net];
+  state.nodes.forEach((id,i)=>{
+    const mac=MACS[id];
+    const node=el(`<div class="node${mac.beast?" beast":""}"></div>`);
+    node.appendChild(el(`
+      <div class="node-top">
+        <div class="node-chip">${mac.name}</div>
+        <button class="node-x" title="remove">&times;</button>
+      </div>`));
+    node.querySelector(".node-x").onclick=()=>{state.nodes.splice(i,1);renderAll();};
+    node.appendChild(el(`
+      <div class="node-specs">
+        <div class="spec"><b>${mac.ram}</b><span>GB RAM</span></div>
+        <div class="spec"><b>${mac.bw}</b><span>GB/s</span></div>
+      </div>`));
+    const pct=Math.min(100,(mac.bw/819)*100);
+    node.appendChild(el(`<div class="bwbar"><i style="width:${pct}%"></i></div>`));
+    // swap dropdown
+    const sw=selectEl(MACS,id,v=>{state.nodes[i]=v;renderAll();},o=>o.short);
+    node.appendChild(sw);
+    p.appendChild(node);
+
+    if(i<state.nodes.length-1){
+      const link=el(`<div class="link"><span class="wire"></span></div>`);
+      p.appendChild(link);
+    }
+  });
+  if(state.nodes.length===0){
+    p.appendChild(el(`<div style="font-family:var(--mono);font-size:12px;color:var(--dim);padding:20px">Empty mesh &mdash; add a node below.</div>`));
+  }
+}
+
+function renderPalette(){
+  const pal=document.getElementById("palette"); pal.innerHTML="";
+  pal.appendChild(el(`<div class="palette-l">+ add node</div>`));
+  for(const k in MACS){
+    const mac=MACS[k];
+    const b=el(`<button class="addbtn">${mac.short} <b>${mac.ram}GB</b></button>`);
+    b.onclick=()=>{state.nodes.push(k);renderAll();};
+    pal.appendChild(b);
+  }
+}
+
+function renderReadout(r){
+  // hero metrics
+  const hero=document.getElementById("hero"); hero.innerHTML="";
+  hero.appendChild(el(`
+    <div class="hm sig">
+      <div class="k">one user feels</div>
+      <div class="v">${fmtNum(r.singleTps)}<small> tok/s</small></div>
+      <div class="cap">single-stream speed &mdash; one node's bandwidth does the work at a time</div>
+    </div>`));
+  hero.appendChild(el(`
+    <div class="hm">
+      <div class="k">whole mesh</div>
+      <div class="v">${fmtNum(r.aggTps)}<small> tok/s</small></div>
+      <div class="cap">aggregate throughput shared across everyone at once</div>
+    </div>`));
+
+  // stat grid
+  const s=document.getElementById("stats"); s.innerHTML="";
+  const fitPill = r.fits
+    ? `<span class="pill ok">FITS &middot; ${fmtGB(r.modelBytes)}</span>`
+    : `<span class="pill bad">WON'T FIT</span>`;
+  const rows=[
+    ["Model fits?", fitPill],
+    ["Concurrent users", `<span class="v">${r.usersAtTarget}</span> <span style="font-family:var(--mono);font-size:10px;color:var(--dim)">@ ${state.target} tok/s</span>`],
+    ["Unified memory", `<span class="v">${fmtGB(r.totalRam*GB)}</span>`],
+    ["Aggregate bandwidth", `<span class="v">${Math.round(r.sumBw)} GB/s</span>`],
+    ["Nodes", `<span class="v">${r.N}</span>`],
+    ["Hardware cost", `<span class="v">${fmtMoney(r.price)}</span>`],
+    ["Draw under load", `<span class="v">${r.power} W</span>`],
+    ["Mem headroom", `<span class="v">${r.fits?fmtGB(r.usable-r.modelBytes-r.kvPerUser):"&mdash;"}</span>`],
+  ];
+  rows.forEach(([k,v])=>{
+    s.appendChild(el(`<div class="st"><div class="k">${k}</div><div>${v}</div></div>`));
+  });
+
+  // bottleneck
+  const b=document.getElementById("bottleneck"); b.innerHTML="";
+  b.appendChild(el(`
+    <div class="ic" style="color:var(--${r.bottleneck.cls==='ok'?'sig':r.bottleneck.cls==='warn'?'amber':'red'})">${r.bottleneck.ic}</div>
+    <div>
+      <div class="bt">${r.bottleneck.cls==='bad'?'Blocker':'Bottleneck'} &middot; ${r.bottleneck.t}</div>
+      <div class="bd">${r.bottleneck.d}</div>
+    </div>`));
+
+  // mesh summary
+  document.getElementById("meshsummary").innerHTML =
+    `${r.N} node${r.N!==1?'s':''} &middot; ${Math.round(r.sumBw)} GB/s &middot; ${fmtGB(r.totalRam*GB)}`;
+}
+
+/* ============================ TERMINAL STREAM ============================ */
+const SCRIPT = [
+  {r:"u", t:"How does the Sovereign Mesh actually run a model this big?"},
+  {r:"a", t:"No one node holds the whole thing. The model's layers are sharded across every Mac in the pipeline, and each one keeps its slice resident in unified memory. A token walks the chain: node one runs its layers, hands the hidden state to node two, and so on. Because generating each token only touches the active experts, the mesh reads far less than the full parameter count - that's why a trillion-parameter model can breathe on a handful of desktops. The wall you hit is memory bandwidth, not the network, as long as the fabric between nodes is quick. Add faster Macs and the whole mesh generates more tokens every second, for more people at once. That is what sovereign compute looks like: no datacenter, no API bill, no data leaving the building."},
+];
+let termTimer=null, curTps=6;
+function startStream(){
+  const term=document.getElementById("term");
+  let si=0, ci=0, buf="";
+  function tick(){
+    const seg=SCRIPT[si];
+    const cls=seg.r;
+    // append 1 char
+    ci++;
+    if(ci>seg.t.length){
+      si=(si+1)%SCRIPT.length; ci=0; buf="";
+      if(si===0) term.innerHTML=""; // reset loop
+      schedule(); return;
+    }
+    // rebuild visible content: prior committed segments + current partial
+    let html="";
+    for(let k=0;k<si;k++) html+=`<span class="${SCRIPT[k].r}">${SCRIPT[k].r==='u'?'&gt; ':''}${SCRIPT[k].t}</span><br><br>`;
+    html+=`<span class="${cls}">${cls==='u'?'&gt; ':''}${seg.t.slice(0,ci)}</span><span class="caret"></span>`;
+    term.innerHTML=html;
+    // keep scrolled to bottom
+    term.scrollTop=term.scrollHeight;
+    schedule();
+  }
+  function schedule(){
+    clearTimeout(termTimer);
+    // chars/sec = tok/s * ~4 chars/token; clamp for readability
+    const cps=Math.max(4, Math.min(320, curTps*4));
+    termTimer=setTimeout(tick, 1000/cps);
+  }
+  schedule();
+}
+function setStreamSpeed(tps){ curTps = tps>0?tps:0.5; }
+
+/* live tps readout with a little smoothing */
+let shownTps=0;
+function renderLiveTps(target){
+  const elp=document.getElementById("livetps");
+  cancelAnimationFrame(renderLiveTps._raf);
+  const from=shownTps, to=target, t0=performance.now();
+  function step(now){
+    const k=Math.min(1,(now-t0)/450);
+    shownTps=from+(to-from)*(k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2);
+    elp.textContent=fmtNum(shownTps);
+    if(k<1) renderLiveTps._raf=requestAnimationFrame(step);
+  }
+  renderLiveTps._raf=requestAnimationFrame(step);
+}
+
+/* ============================ FOOT ============================ */
+function renderFoot(r){
+  document.getElementById("foot").innerHTML=
+    `<b>The model behind the numbers.</b> Decode is memory-bandwidth bound, so one user's speed &#8776; a single node's bandwidth &#247; active-bytes-per-token (pipeline stages run one-at-a-time per token), while the mesh's aggregate throughput &#8776; &#931;(bandwidth) &#247; active-bytes and is shared across users. Unified memory decides whether the model loads at all; the network fabric caps things through per-hop latency (single-stream) and bandwidth (throughput), with an efficiency haircut for Wi-Fi jitter. Applied efficiency: ${Math.round(MEM_EFF*100)}% of theoretical bandwidth, ${Math.round(OS_RESERVE*100)}% of RAM usable. These are back-of-envelope estimates for intuition, not benchmarks &mdash; real numbers depend on the runtime (llama.cpp RPC, MLX, EXO), routing, and batching. Build a mesh you like, then go measure it.`;
+}
+
+/* ============================ MAIN ============================ */
+function renderAll(){
+  renderConfig();
+  renderPipeline();
+  renderPalette();
+  const r=compute();
+  renderReadout(r);
+  renderFoot(r);
+  setStreamSpeed(r.singleTps);
+  renderLiveTps(r.singleTps);
+}
+
+// default to light (user preference); toggle still works both ways
+document.documentElement.setAttribute("data-theme","light");
+
+// theme toggle
+(function(){
+  const btn=document.getElementById("themebtn");
+  const root=document.documentElement;
+  btn.onclick=()=>{
+    const cur=root.getAttribute("data-theme");
+    const next = cur==="light" ? "dark" : cur==="dark" ? "light"
+      : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "light":"dark");
+    root.setAttribute("data-theme",next);
+  };
+})();
+
+renderPresets();
+loadPreset("twin");
+startStream();
+
+})();
+</script></body>
+</html>
